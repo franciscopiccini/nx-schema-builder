@@ -22,7 +22,8 @@ Reglas que el código ya aplica. Cada cambio a un builder tiene que respetarlas.
 - `aggregateRating` solo se emite si el caller lo pasa, respaldado por reviews reales. No hay default: un rating sin fuente es structured data engañoso y expone el sitio a una acción manual.
 - `Event` exige `start_date` (`--start-date` en el CLI). Sin fecha el builder falla en lugar de inventarla.
 - No afirmar cuotas ni tasas que la página no ofrece. En `financial_product`, la descripción del `priceSpecification` solo se emite con tasas reales o una descripción explícita.
-- Tasas y montos de `loan_or_credit` salen de la letra chica de naranjax.com/prestamos (`LOAN_OR_CREDIT_DEFAULTS` en `config.py`).
+- Tasas de `loan_or_credit` salen de la letra chica de naranjax.com/prestamos (`LOAN_OR_CREDIT_DEFAULTS` en `config.py`).
+- El rango de monto de `loan_or_credit` sale de los legales de cada landing ("Monto mínimo del préstamo" y "Monto máximo del préstamo", en `extraction/loan_terms.py`). Prioridad: `loan_defaults["amount"]` del caller, después la página, después `config.py`.
 - El `about` de la `WebPage` usa una entidad neutral por tipo. Para una entidad más precisa se pasa `topical_entity` (`--topical-entity`). Las entidades están verificadas contra Wikidata.
 
 ## Merchant listings (Search Console)
@@ -30,6 +31,7 @@ Reglas que el código ya aplica. Cada cambio a un builder tiene que respetarlas.
 - Todo `Offer` lleva `price`, `availability` y `validFrom`.
 - El `Offer` de `payment_card` lleva `price: "0"`: la tarjeta no tiene comisión de emisión. Las tasas de financiación van aparte, en `priceSpecification`.
 - `hasMerchantReturnPolicy` y `shippingDetails` quedan afuera a propósito. Son campos de productos físicos.
+- En `loan_or_credit`, la oferta del `Product` y del `LoanOrCredit` es un único `AggregateOffer` con `lowPrice` y `highPrice` iguales al rango de monto. Habilita el fragmento "Desde ARS X hasta ARS Y" de los fragmentos de producto. La landing sale de Merchant listings, que exige `Offer` (decisión de 2026-11-29). El `AggregateOffer` solo se emite si el rango viene del caller o de los legales de la página, nunca del default de `config.py`. Sin rango, queda el `Offer` con `price: "0"`.
 
 ## Salida
 

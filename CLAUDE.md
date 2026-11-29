@@ -1,4 +1,4 @@
-# fintech-schema-builder
+# nx-schema-builder
 
 Genera JSON-LD de Schema.org para las landings de Naranja X. Descarga una URL, extrae metadata (título, descripción, imagen, FAQs, texto) y arma un `@graph` según el tipo de producto. Se usa por CLI, API Python, Streamlit o servidor MCP. Docs y comentarios en español.
 
@@ -72,6 +72,7 @@ src/schema_automation/
   extraction/meta.py          og: tags y meta
   extraction/faqs.py          FAQs: acordeón de Naranja X, con fallback genérico
   extraction/text.py          texto del body
+  extraction/loan_terms.py    monto mínimo y máximo de los legales de préstamos
   schema/base.py              helpers compartidos: deep_merge, build_offer_node, build_webpage_node, build_product_node
   schema/<tipo>.py            un builder por tipo; catalog.py arma el OfferCatalog
   validation/validator.py     validador de estructura JSON-LD

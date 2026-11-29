@@ -22,6 +22,7 @@ VALID_SCHEMA_TYPES: Set[str] = {
     "Organization",
     "Product",
     "Offer",
+    "AggregateOffer",
     "OfferCatalog",
     "WebPage",
     "FAQPage",
@@ -60,6 +61,8 @@ REQUIRED_FIELDS: Dict[str, List[str]] = {
     "Organization": ["@type", "name"],
     "Product": ["@type", "@id", "name"],
     "Offer": ["@type", "@id"],
+    # lowPrice y priceCurrency son los requeridos de Google para AggregateOffer.
+    "AggregateOffer": ["@type", "@id", "lowPrice", "priceCurrency"],
     "WebPage": ["@type", "@id"],
     "FAQPage": ["@type", "@id", "mainEntity"],
     "Question": ["@type", "name", "acceptedAnswer"],

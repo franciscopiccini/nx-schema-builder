@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
+import logging
 from datetime import date
 from typing import Any, Dict, List, Optional
 
 from ..config import LOAN_OR_CREDIT_DEFAULTS, default_price_valid_until
+from ..extraction.loan_terms import extract_loan_amount_range
 from ..models import SchemaContext
 from .base import (
     append_brand_organization,
@@ -19,6 +21,8 @@ from .base import (
     resolve_organization,
 )
 
+logger = logging.getLogger(__name__)
+
 
 def build_loan_or_credit_graph(
     ctx: SchemaContext,
@@ -31,6 +35,21 @@ def build_loan_or_credit_graph(
     added_orgs: set = set()
 
     defaults = deep_merge(LOAN_OR_CREDIT_DEFAULTS, loan_defaults or {})
+    # Prioridad del rango de monto: el que pasa el caller, después el de los
+    # legales de la página y, por último, el default de config.py. El rango
+    # de la SERP (AggregateOffer) solo sale de las dos primeras fuentes: un
+    # default que la página no muestra no coincide con el contenido visible.
+    caller_amount = (loan_defaults or {}).get("amount")
+    page_amount = extract_loan_amount_range(ctx.body_text)
+    if not caller_amount and page_amount:
+        defaults["amount"] = {**defaults.get("amount", {}), **page_amount}
+    range_source_found = bool(caller_amount or page_amount)
+    if not range_source_found:
+        logger.warning(
+            "%s: no se encontró el monto mínimo y máximo en los legales; "
+            "el Product lleva un Offer en lugar del AggregateOffer.",
+            ctx.page_url,
+        )
     amount_cfg = defaults.get("amount", {})
     currency_value = defaults.get("currency") or amount_cfg.get("currency")
     loan_term_cfg = defaults.get("loan_term", {})
@@ -52,7 +71,14 @@ def build_loan_or_credit_graph(
                     has_value = True
         return node if has_value or len(node) > 1 else None
 
-    offer_id = f"{ctx.page_url}#Offer"
+    # Con rango de monto, la única oferta es un AggregateOffer: los fragmentos
+    # de producto muestran "Desde ARS X hasta ARS Y". Merchant listings exige
+    # Offer, así que la landing sale de ese informe (decisión de 2026-11-29).
+    # Sin rango, queda el Offer de siempre.
+    low_price = amount_cfg.get("minValue") if isinstance(amount_cfg, dict) else None
+    high_price = amount_cfg.get("maxValue") if isinstance(amount_cfg, dict) else None
+    use_aggregate = range_source_found and low_price is not None and high_price is not None
+    offer_id = f"{ctx.page_url}#AggregateOffer" if use_aggregate else f"{ctx.page_url}#Offer"
 
     loan_node: Dict[str, Any] = {
         "@type": "LoanOrCredit",
@@ -108,26 +134,39 @@ def build_loan_or_credit_graph(
         loan_node["image"] = {"@type": "ImageObject", "@id": f"{ctx.page_url}#LoanImage", "url": ctx.image_url}
     graph.append(loan_node)
 
-    offer_price = "0"
-    if price_spec and isinstance(price_spec, dict):
-        price_candidate = price_spec.get("price")
-        if price_candidate not in (None, ""):
-            offer_price = str(price_candidate)
-    price_valid_until = default_price_valid_until()
-
-    offer = build_offer_node(
-        ctx.page_url,
-        offer_id,
-        {
-            "name": ctx.name,
-            "priceCurrency": "ARS",
-            "areaServed": "AR",
-            "availability": "https://schema.org/InStock",
-            "validFrom": date.today().isoformat(),
-            "priceValidUntil": price_valid_until,
-            "price": offer_price,
-        },
-    )
+    if use_aggregate:
+        offer = build_offer_node(
+            ctx.page_url,
+            offer_id,
+            {
+                "@type": "AggregateOffer",
+                "name": ctx.name,
+                "lowPrice": low_price,
+                "highPrice": high_price,
+                "priceCurrency": amount_cfg.get("currency") or currency_value or "ARS",
+                "areaServed": "AR",
+                "availability": "https://schema.org/InStock",
+            },
+        )
+    else:
+        offer_price = "0"
+        if price_spec and isinstance(price_spec, dict):
+            price_candidate = price_spec.get("price")
+            if price_candidate not in (None, ""):
+                offer_price = str(price_candidate)
+        offer = build_offer_node(
+            ctx.page_url,
+            offer_id,
+            {
+                "name": ctx.name,
+                "priceCurrency": "ARS",
+                "areaServed": "AR",
+                "availability": "https://schema.org/InStock",
+                "validFrom": date.today().isoformat(),
+                "priceValidUntil": default_price_valid_until(),
+                "price": offer_price,
+            },
+        )
     graph.append(offer)
 
     product = build_product_node(
